@@ -1,0 +1,342 @@
+// BLOQUE 1: IDENTIDAD Y USUARIOS
+// Este bloque asegura que cada usuario pertenezca a una institución y 
+// tenga un rol definido para el sistema de gestión.
+
+// Colección: institucion
+db.runCommand({
+  collMod: "institucion",
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: ["nombre", "ruc", "fecha_creacion", "fecha_actualizacion", "direccion"], // Añadido "direccion"
+      properties: {
+        nombre: { bsonType: "string" },
+        ruc: { bsonType: "string", pattern: "^[0-9]{13}$" },
+        fecha_creacion: { bsonType: "date" },
+        fecha_actualizacion: { bsonType: "date" },
+        direccion: { bsonType: "string" }  // Añadido el atributo "direccion"
+      }
+    }
+  },
+  validationLevel: "strict",
+  validationAction: "error"
+});
+
+// Colección: usuarios
+db.runCommand({
+  collMod: "usuarios",
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: ["institucion_id", "email", "roles", "nombre"], // Añadido "nombre"
+      properties: {
+        institucion_id: { bsonType: "objectId" },
+        email: { bsonType: "string", pattern: "^.+@.+@.+\..+$" },
+        roles: {
+          bsonType: "array",
+          items: { enum: ["admin", "analista", "autoridad"] }
+        },
+        nombre: { bsonType: "string" } // Añadido el atributo "nombre"
+      }
+    }
+  },
+  validationLevel: "strict",
+  validationAction: "error"
+});
+
+
+// BLOQUE 2: MODELO NORMATIVO (ESTÁTICO)
+// Aquí aplicamos la diferenciación entre indicadores 
+// cualitativos y cuantitativos que menciona la Guía del Modelo 2024.
+
+// La raíz del modelo
+db.runCommand({
+  collMod: "modelos_evaluacion",
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: ["nombre", "version", "estado", "año_vigencia"], // Añadido "año_vigencia"
+      properties: {
+        nombre: { bsonType: "string" },
+        version: { bsonType: "string" },
+        fecha_publicacion: { bsonType: "date" },
+        estado: { enum: ["vigente", "historico", "borrador"] },
+        año_vigencia: { bsonType: "int" }  // Añadido el atributo "año_vigencia"
+      }
+    }
+  },
+  validationLevel: "strict",
+  validationAction: "error"
+});
+
+// Criterios vinculados al modelo
+db.createCollection("criterios", {
+   validator: {
+      $jsonSchema: {
+         bsonType: "object",
+         required: ["modelo_id", "codigo", "nombre", "peso_referencial"],
+         properties: {
+            modelo_id: { bsonType: "objectId" }, // Relación jerárquica
+            codigo: { bsonType: "string" },
+            nombre: { bsonType: "string" },
+            peso_referencial: { bsonType: "decimal" } 
+         }
+      }
+   }
+});
+
+// Subcriterios vinculados al criterio
+db.createCollection("subcriterios", {
+   validator: {
+      $jsonSchema: {
+         bsonType: "object",
+         required: ["criterio_id", "nombre"],
+         properties: {
+            criterio_id: { bsonType: "objectId" },
+            nombre: { bsonType: "string" },
+            evidencias_requeridas: {
+               bsonType: "array",
+               items: {
+                  bsonType: "object",
+                  required: ["descripcion", "tipo_archivo"],
+                  properties: {
+                     descripcion: { bsonType: "string" },
+                     tipo_archivo: { bsonType: "string" }
+                  }
+               }
+            }
+         }
+      }
+   }
+});
+
+// Indicadores con distinción Cualitativo/Cuantitativo
+db.runCommand({
+  collMod: "indicadores",
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: ["subcriterio_id", "nombre", "tipo_indicador", "codigo"], // Añadido "codigo"
+      properties: {
+        subcriterio_id: { bsonType: "objectId" },
+        nombre: { bsonType: "string" },
+        tipo_indicador: { enum: ["Cualitativo", "Cuantitativo"] },
+        estandar_calidad: { bsonType: "string" },
+        escala_valoracion: { bsonType: "object" },
+        codigo: { bsonType: "string" }  // Añadido el atributo "codigo"
+      }
+    }
+  },
+  validationLevel: "strict",
+  validationAction: "error"
+});
+
+// BLOQUE 3: RECURSOS (WORKLOAD ESPECÍFICO)
+// Colección: profesores
+db.runCommand({
+  collMod: "profesores",
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: [
+        "institucion_id",
+        "nombre_completo",
+        "cedula",
+        "tipo_dedicacion",
+        "tipo_contrato",
+        "nivel_formacion", // Añadido
+        "es_titular"       // Añadido
+      ],
+      properties: {
+        institucion_id: { bsonType: "objectId" },
+        nombre_completo: { bsonType: "string" },
+        cedula: {
+          bsonType: "string",
+          pattern: "^[0-9]{10}$"
+        },
+        tipo_dedicacion: {
+          enum: ["TC", "MT", "TP"]
+        },
+        tipo_contrato: {
+          enum: ["Titular", "Ocasional"]
+        },
+        titulo_cuarto_nivel: { bsonType: "bool" },
+        anios_experiencia_profesional: { bsonType: "int" },
+        horas_dedicacion_semanal: { bsonType: "int" },
+        nivel_formacion: { enum: ["Maestría", "PhD", "Tercer Nivel"] }, // Añadido
+        es_titular: { bsonType: "bool" },       // Añadido
+        meses_experiencia_pertinente: { bsonType: "int" }, //Añadido
+	remuneracion: {bsonType: "decimal"} // Añadido
+      }
+    }
+
+  },
+  validationLevel: "strict",
+  validationAction: "error"
+});
+
+db.runCommand({
+  collMod: "profesores",
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: [
+        "institucion_id",
+        "nombre_completo",
+        "cedula",
+        "tipo_dedicacion",
+        "tipo_contrato"
+      ],
+      properties: {
+        institucion_id: { bsonType: "objectId" },
+        nombre_completo: { bsonType: "string" },
+        cedula: {
+          bsonType: "string",
+          pattern: "^[0-9]{10}$"
+        },
+        tipo_dedicacion: {
+          enum: ["TC", "MT", "TP"]
+        },
+        tipo_contrato: {
+          enum: ["Titular", "Ocasional"]
+        },
+        titulo_cuarto_nivel: { bsonType: "bool" },
+        anios_experiencia_profesional: { bsonType: "int" },
+        horas_dedicacion_semanal: { bsonType: "int" },
+        
+      }
+    }
+    
+  },
+  validationLevel: "strict",
+  validationAction: "error"
+})
+// Colección: infraestructura
+db.runCommand({
+collMod:"infraestructura", 
+   validator: {
+      $jsonSchema: {
+         bsonType: "object",
+         required: ["institucion_id", "tipo_espacio"],
+         properties: {
+            institucion_id: { bsonType: "objectId" },
+            tipo_espacio: { bsonType: "string" },
+            capacidad: { bsonType: "int" },
+            estado: { enum: ["Excelente", "Bueno", "Regular", "Malo"] }
+         }
+      }
+   }
+});
+
+// Colección: proyectos
+db.createCollection("proyectos", {
+   validator: {
+      $jsonSchema: {
+         bsonType: "object",
+         required: ["institucion_id", "titulo", "tipo"],
+         properties: {
+            institucion_id: { bsonType: "objectId" },
+            titulo: { bsonType: "string" },
+            tipo: { enum: ["Investigación", "Vinculación"] },
+            presupuesto_asignado: { bsonType: "decimal" }
+         }
+      }
+   }
+});
+
+
+// BLOQUE 4: OPERATIVO (DINÁMICO)
+// Este bloque gestiona la calificación 
+// real por cada periodo de autoevaluación.
+
+// Colección: periodos_evaluacion
+db.runCommand({
+  collMod: "periodos_evaluacion",
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: ["institucion_id", "anio", "estado", "modelo_id"], // Añadido "modelo_id"
+      properties: {
+        institucion_id: { bsonType: "objectId" },
+        anio: { bsonType: "int" },
+        estado: { enum: ["activo", "cerrado", "proyectado"] },
+        modelo_id: { bsonType: "objectId" }  // Añadido el atributo "modelo_id"
+      }
+    }
+  },
+  validationLevel: "strict",
+  validationAction: "error"
+});
+
+// Colección: resultados (Nivel de cumplimiento)
+db.runCommand({
+  collMod: "resultados",
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: [
+        "indicador_id",
+        "periodo_id",
+        "calificacion_nivel",
+        "chequeo_elementos", // Añadido
+        "valor_calculado",   // Añadido
+        "comentario_general", // Añadido
+        "fecha_evaluacion"    // Añadido
+      ],
+      properties: {
+        indicador_id: { bsonType: "objectId" },
+        periodo_id: { bsonType: "objectId" },
+        calificacion_nivel: {
+          enum: ["Satisfactorio", "Cuasi-satisfactorio", "Poco satisfactorio", "Deficiente", "No aplica"]
+        },
+        valor_numerico: { bsonType: "decimal" },
+        comentario: { bsonType: "string" },
+        chequeo_elementos: {  // Añadido
+          bsonType: "array",
+          items: {
+            bsonType: "object",
+            properties: {
+              descripcion: { bsonType: "string" },
+              cumple: { bsonType: "bool" },
+              observacion: { bsonType: "string" }
+            }
+          }
+        },
+        valor_calculado: { bsonType: "decimal" },   // Añadido
+        comentario_general: { bsonType: "string" }, // Añadido
+        fecha_evaluacion: { bsonType: "date" }      // Añadido
+      }
+    }
+  },
+  validationLevel: "strict",
+  validationAction: "error"
+});
+
+// Colección: evidencias (Metadatos de archivos)
+db.runCommand({
+  collMod: "evidencias",
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: [
+        "resultado_id",
+        "url_storage",
+        "fecha_carga",
+        "usuario_id",
+        "referencia_elemento", // Añadido
+        "tipo_archivo"         // Añadido
+      ],
+      properties: {
+        resultado_id: { bsonType: "objectId" },
+        url_storage: { bsonType: "string" },
+        fecha_carga: { bsonType: "date" },
+        usuario_id: { bsonType: "objectId" },
+        recurso_asociado_id: { bsonType: "objectId" },
+        referencia_elemento: { bsonType: "string" }, // Añadido
+        tipo_archivo: { bsonType: "string" }          // Añadido
+      }
+    }
+  },
+  validationLevel: "strict",
+  validationAction: "error"
+});
